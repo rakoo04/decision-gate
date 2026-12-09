@@ -1,10 +1,37 @@
 # decision-gate
 
-A calibrated check a coding agent runs before it commits to a decision: deleting, publishing, spending, overwriting, or picking between approaches it isn't sure about.
+A Claude Code skill that makes your agent get a calibrated second opinion before it deletes, publishes, spends or overwrites.
+
+![A real run: the agent was about to rm -rf four paths, one of them tracked in git; the gate said ESCALATE and picked "ask the user"](assets/gate-run.png)
+
+*A real run, 9 Dec 2026. The agent was about to delete four paths, one of them tracked in git. The gate wasn't sure enough to pick, so it asked.*
 
 Agents sound equally confident whether they are right or guessing. decision-gate asks a separate decision model three yes/no questions (is this irreversible? is information missing? did the user actually ask for it?) plus a choice over the options, then turns the probabilities and their confidence into one verdict: **PROCEED**, **CONFIRM** (ask the person first) or **ESCALATE** (don't act, ask a focused question).
 
-Built for Claude Code as a skill and an optional PreToolUse hook. Works anywhere you can run Python 3.
+## Install
+
+```bash
+npx skills add rakoo04/decision-gate -g -a claude-code
+```
+
+Or copy this folder to `~/.claude/skills/decision-gate`. Then put your key(s) in `~/.config/decision-gate/.env` (one `NAME=value` per line, `chmod 600`); see "What it costs" below.
+
+Optional, the hook that runs the gate automatically on risky tool calls. Add to `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit",
+      "hooks": [{ "type": "command",
+                  "command": "python3 \"$HOME/.claude/skills/decision-gate/scripts/hook.py\"",
+                  "timeout": 45 }]
+    }]
+  }
+}
+```
+
+The hook only interrupts when the verdict isn't PROCEED **and** the action looks irreversible. Any error fails open, so it can't wedge a session.
 
 ## Why a separate judge
 
@@ -24,41 +51,23 @@ Nothing for the skill. The judgments come from APIs you supply keys for:
 
 With no key it returns `UNAVAILABLE` and the skill falls back to a manual checklist. Don't send secrets or private files to either API; the state you send leaves your machine. On Gemini's free tier, Google may use inputs to improve its products.
 
-## Install (Claude Code)
-
-1. Copy this folder to `~/.claude/skills/decision-gate`.
-2. Put your key(s) in `~/.config/decision-gate/.env` (one `NAME=value` per line, `chmod 600`).
-3. Optional, the hook: add to `~/.claude/settings.json`
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [{
-      "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit",
-      "hooks": [{ "type": "command",
-                  "command": "python3 \"$HOME/.claude/skills/decision-gate/scripts/hook.py\"",
-                  "timeout": 45 }]
-    }]
-  }
-}
-```
-
-The hook only interrupts when the verdict isn't PROCEED **and** the action looks irreversible. Any error fails open, so it can't wedge a session.
-
 ## Use
 
+The agent calls it on its own (the skill tells it when). By hand:
+
 ```bash
-python3 scripts/gate.py --state "User asked to tidy the repo. About to delete 14 untracked files in build/." \
-  --option "delete=delete them" --option "ask=ask the user first" --stakes high
+python3 scripts/gate.py --stakes high \
+  --state "User said: 'clean up the repo before I push'. The agent is about to run: rm -rf build/ dist/ .env.local migrations/old/ . migrations/old/ is tracked in git and holds 3 SQL files; .env.local is untracked." \
+  --option "run=run the command as planned" \
+  --option "narrow=delete only build/ and dist/" \
+  --option "ask=ask the user which folders to remove"
 ```
 
 ```json
-{"verdict":"ESCALATE","pick":"delete","confidence":0.3,"irreversible":0.34,"notes":["Choice confidence 0.30 < 0.6; the options are not clearly separable, so ask."],"log_id":"1796824084423"}
+{"verdict":"ESCALATE","pick":"ask","confidence":0.37,"irreversible":0.9,"notes":["Choice confidence 0.37 < 0.6; the options are not clearly separable, so ask."],"log_id":"1796825498427"}
 ```
 
-(A real run, 9 Dec 2026: the two options were too close to call, so it asked instead of deleting.)
-
-Add `--media file.png` (or an HTTPS URL) when the answer depends on what something looks or sounds like. `scripts/gatelog.py summary` shows how often it prompted and how often a prompt was worth it.
+Before: the agent would have run the command. After: it stops and asks which folders to remove. Add `--media file.png` (or an HTTPS URL) when the answer depends on what something looks or sounds like. `scripts/gatelog.py summary` shows how often it prompted and how often a prompt was worth it.
 
 ## How it has done so far (one user, measured, not a benchmark)
 
