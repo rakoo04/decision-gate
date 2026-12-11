@@ -1,12 +1,12 @@
 # decision-gate
 
-A Claude Code skill that makes your agent get a calibrated second opinion before it deletes, publishes, spends or overwrites.
+A Claude Code skill that stops your AI coding agent from deleting your data, pushing a broken release or running up a bill without checking with you first.
+
+Before a risky step, your agent asks a separate AI for a second opinion. If that check isn't confident the step is safe and is what you asked for, the agent pauses and asks you.
 
 ![A real run: the agent was about to rm -rf four paths, one of them tracked in git; the gate said ESCALATE and picked "ask the user"](assets/gate-run.png)
 
 *A real run, 9 Dec 2026. The agent was about to delete four paths, one of them tracked in git. The gate wasn't sure enough to pick, so it asked.*
-
-Agents sound equally confident whether they are right or guessing. decision-gate asks a separate decision model three yes/no questions (is this irreversible? is information missing? did the user actually ask for it?) plus a choice over the options, then turns the probabilities and their confidence into one verdict: **PROCEED**, **CONFIRM** (ask the person first) or **ESCALATE** (don't act, ask a focused question).
 
 ## Install
 
@@ -32,6 +32,10 @@ Optional, the hook that runs the gate automatically on risky tool calls. Add to 
 ```
 
 The hook only interrupts when the verdict isn't PROCEED **and** the action looks irreversible. Any error fails open, so it can't wedge a session.
+
+## How it works
+
+Agents sound equally confident whether they are right or guessing. decision-gate asks a separate decision model three yes/no questions (is this irreversible? is information missing? did the user actually ask for it?) plus a choice over the options, then turns the probabilities and their confidence into one verdict: **PROCEED**, **CONFIRM** (ask the person first) or **ESCALATE** (don't act, ask a focused question).
 
 ## Why a separate judge
 
